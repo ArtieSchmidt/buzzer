@@ -13,49 +13,93 @@
       button {
         padding: 10px 20px;
       }
+      .winner {
+        color: green;
+        font-weight: bold;
+      }
     </style>
   </head>
   <body>
     <h1>Buzzer</h1>
     <div id="buzzers"></div>
 
-    <h2>Admin: Namen ändern</h2>
-    <input id="renameId" placeholder="Buzzer-ID" />
-    <input id="renameName" placeholder="Neuer Name" />
-    <button onclick="rename()">Ändern</button>
+    <h2>Admin</h2>
+    <input id="adminPw" type="password" placeholder="Admin-Passwort" />
+    <button onclick="login()">Login</button>
 
-    <audio id="sound" src="sound.mp3"></audio>
+    <div id="adminPanel" style="display: none">
+      <input id="renameId" placeholder="Buzzer-ID" />
+      <input id="renameName" placeholder="Neuer Name" />
+      <button onclick="rename()">Name ändern</button>
+      <br /><br />
+      <button onclick="resetLock()">Lock zurücksetzen</button>
+    </div>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
       const socket = io();
-      const buzzerDiv = document.getElementById("buzzers");
-      const sound = document.getElementById("sound");
+      let audioCtx;
+      let buffer;
+      let isAdmin = false;
 
-      socket.on("buzzers:update", (buzzers) => {
-        buzzerDiv.innerHTML = "";
+      async function loadSound() {
+        audioCtx = new AudioContext();
+        const res = await fetch("sound.m4a");
+        const data = await res.arrayBuffer();
+        buffer = await audioCtx.decodeAudioData(data);
+      }
 
-        Object.values(buzzers).forEach((buzzer) => {
-          const div = document.createElement("div");
-          div.className = "buzzer";
+      function playSound() {
+        const src = audioCtx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(audioCtx.destination);
+        src.start();
+      }
+
+      loadSound();
+
+      socket.on("buzzer:sound", () => {
+        playSound();
+      });
+
+      socket.on("state:update", ({ buzzers, locked, winnerId }) => {
+        const div = document.getElementById("buzzers");
+        div.innerHTML = "";
+
+        Object.values(buzzers).forEach((b) => {
+          const d = document.createElement("div");
+          d.className = "buzzer";
 
           const label = document.createElement("div");
-          label.textContent = buzzer.name;
+          label.textContent = b.name;
+
+          if (b.id === winnerId) {
+            label.className = "winner";
+            label.textContent += " (GEWINNER)";
+          }
 
           const btn = document.createElement("button");
-          btn.textContent = "BUZZER";
-          btn.disabled = buzzer.id !== socket.id;
+          btn.textContent = locked ? "GESPERRT" : "BUZZER";
+          btn.disabled = locked || b.id !== socket.id;
           btn.onclick = () => socket.emit("buzzer:press");
 
-          div.appendChild(label);
-          div.appendChild(btn);
-          buzzerDiv.appendChild(div);
+          d.appendChild(label);
+          d.appendChild(btn);
+          div.appendChild(d);
         });
       });
 
-      socket.on("buzzer:sound", () => {
-        sound.currentTime = 0;
-        sound.play();
+      function login() {
+        socket.emit("admin:login", document.getElementById("adminPw").value);
+      }
+
+      socket.on("admin:ok", () => {
+        isAdmin = true;
+        document.getElementById("adminPanel").style.display = "block";
+      });
+
+      socket.on("admin:fail", () => {
+        alert("Falsches Passwort");
       });
 
       function rename() {
@@ -63,6 +107,10 @@
           id: document.getElementById("renameId").value,
           name: document.getElementById("renameName").value,
         });
+      }
+
+      function resetLock() {
+        socket.emit("lock:reset");
       }
     </script>
   </body>
