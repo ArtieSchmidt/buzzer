@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Buzzer</title>
+    <style>
+      body {
+        font-family: sans-serif;
+      }
+      .buzzer {
+        margin: 10px;
+      }
+      button {
+        padding: 10px 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Buzzer</h1>
+    <div id="buzzers"></div>
+
+    <h2>Admin: Namen ändern</h2>
+    <input id="renameId" placeholder="Buzzer-ID" />
+    <input id="renameName" placeholder="Neuer Name" />
+    <button onclick="rename()">Ändern</button>
+
+    <audio id="sound" src="sound.mp3"></audio>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      const buzzerDiv = document.getElementById("buzzers");
+      const sound = document.getElementById("sound");
+
+      socket.on("buzzers:update", (buzzers) => {
+        buzzerDiv.innerHTML = "";
+
+        Object.values(buzzers).forEach((buzzer) => {
+          const div = document.createElement("div");
+          div.className = "buzzer";
+
+          const label = document.createElement("div");
+          label.textContent = buzzer.name;
+
+          const btn = document.createElement("button");
+          btn.textContent = "BUZZER";
+          btn.disabled = buzzer.id !== socket.id;
+          btn.onclick = () => socket.emit("buzzer:press");
+
+          div.appendChild(label);
+          div.appendChild(btn);
+          buzzerDiv.appendChild(div);
+        });
+      });
+
+      socket.on("buzzer:sound", () => {
+        sound.currentTime = 0;
+        sound.play();
+      });
+
+      function rename() {
+        socket.emit("buzzer:rename", {
+          id: document.getElementById("renameId").value,
+          name: document.getElementById("renameName").value,
+        });
+      }
+    </script>
+  </body>
+</html>
